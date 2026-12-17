@@ -33,8 +33,19 @@ const GH_OWNER = 'mohmedahmedrandix-create';
 const GH_REPO = 'Diud';
 const GH_BRANCH = 'main';
 const GH_FILE = 'news.json';
+const NEWS_PASSCODE = 'mohmedahmedrandix';
 
 let ghNewsCache = null;
+
+function ghAskPasscode() {
+    const pass = prompt('أدخل باسورد المسؤول:');
+    if (pass === null) return false;
+    if (pass.trim() !== NEWS_PASSCODE) {
+        alert('الباسورد غلط!');
+        return false;
+    }
+    return true;
+}
 
 function ghGetToken() { try { return localStorage.getItem('ghToken') || ''; } catch (e) { return ''; } }
 function ghSetToken(t) { try { if (t) localStorage.setItem('ghToken', t); else localStorage.removeItem('ghToken'); } catch (e) {} }
@@ -51,6 +62,8 @@ async function ghTokenOk(token) {
 }
 
 async function ghOpenAdmin() {
+    if (!ghAskPasscode()) return;
+
     let token = ghGetToken();
     try {
         /* لو التوكن المحفوظ منتهي أو غلط، نمسحه ونطلب توكن جديد فوراً (3 محاولات) */
@@ -201,6 +214,7 @@ async function ghLoadNews() {
 
 /* حذف خبر من news.json على GitHub */
 async function ghDeleteNews(title) {
+    if (!ghAskPasscode()) return;
     if (!confirm('متأكد إنك عايز تمسح الخبر ده نهائياً؟\n' + title)) return;
 
     let token = ghGetToken();
@@ -1553,4 +1567,3 @@ window.addEventListener('load', function () {
     </script>
 </body>
 </html>
-```[cite: 1]
