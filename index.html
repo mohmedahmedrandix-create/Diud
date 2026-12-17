@@ -199,6 +199,64 @@ async function ghLoadNews() {
     items.forEach(function (_, i) { loadLikesFor(i); });
 }
 
+/* حذف خبر من news.json على GitHub */
+async function ghDeleteNews(title) {
+    if (!confirm('متأكد إنك عايز تمسح الخبر ده نهائياً؟\n' + title)) return;
+
+    let token = ghGetToken();
+    try {
+        for (let attempt = 0; attempt < 3; attempt++) {
+            if (token && await ghTokenOk(token)) break;
+            if (token) { ghSetToken(''); alert('التوكن منتهي أو غير صالح. الصق توكن GitHub جديد.'); }
+            token = (prompt('الصق توكن GitHub لتأكيد الحذف:') || '').trim();
+            if (!token) return;
+            if (attempt === 2 && !(await ghTokenOk(token))) {
+                alert('التوكن لسه غير صالح.');
+                return;
+            }
+        }
+    } catch (e) {
+        alert('تعذر الاتصال بـ GitHub. راجع الإنترنت وجرب تاني.');
+        return;
+    }
+    ghSetToken(token);
+
+    try {
+        const url = 'https://api.github.com/repos/' + GH_OWNER + '/' + GH_REPO + '/contents/' + GH_FILE;
+        const g = await fetch(url + '?ref=' + GH_BRANCH + '&t=' + Date.now(), { headers: ghHeaders(token) });
+        if (!g.ok) throw new Error('تعذر قراءة news.json (' + g.status + ')');
+        const f = await g.json();
+        let list = [];
+        try { list = JSON.parse(b64ToUtf8(f.content)); } catch (e) { list = []; }
+        if (!Array.isArray(list)) list = [];
+
+        const newList = list.filter(function (item) { return item && item.title !== title; });
+        if (newList.length === list.length) {
+            alert('الخبر ده من الأخبار القديمة المدمجة جوه الكود مش في news.json، علشان يختفي لازم تمسحه من مصفوفة fallbackNews.');
+            return;
+        }
+
+        const body = {
+            message: 'حذف خبر: ' + title.slice(0, 60),
+            content: utf8ToB64(JSON.stringify(newList, null, 2)),
+            branch: GH_BRANCH,
+            sha: f.sha
+        };
+        const p = await fetch(url, { method: 'PUT', headers: ghHeaders(token), body: JSON.stringify(body) });
+        if (!p.ok) {
+            const e = await p.json().catch(function () { return {}; });
+            throw new Error('فشل الحذف على GitHub (' + p.status + '): ' + (e.message || ''));
+        }
+
+        ghNewsCache = newList;
+        await ghLoadNews();
+        alert('تم حذف الخبر بنجاح! ✅');
+    } catch (err) {
+        alert('❌ ' + err.message);
+    }
+}
+window.ghDeleteNews = ghDeleteNews;
+
 window.loadNews = ghLoadNews;
 window.openAdminModal = ghOpenAdmin;
 window.publishNewsToSupabase = ghPublish;
@@ -207,6 +265,7 @@ window.addEventListener('load', function () {
     window.loadNews = ghLoadNews;
     window.openAdminModal = ghOpenAdmin;
     window.publishNewsToSupabase = ghPublish;
+    window.ghDeleteNews = ghDeleteNews;
     ghLoadNews();
     [2000, 5000].forEach(function (ms) {
         setTimeout(function () {
@@ -1299,6 +1358,9 @@ window.addEventListener('load', function () {
                                 <span id="likeCount_${idx}" class="font-black text-royal-blue text-xl min-w-[2ch]">0</span>
                                 <button onclick="shareNews(${idx})" class="flex items-center gap-2 px-5 py-2.5 rounded-full bg-emerald-600 text-white text-sm font-black hover:bg-emerald-700 transition shadow-sm">
                                     <i class="fa-solid fa-share-nodes"></i> مشاركة الخبر
+                                </button>
+                                <button onclick="ghDeleteNews(${JSON.stringify(n.title).replace(/"/g, '&quot;')})" class="flex items-center gap-2 px-5 py-2.5 rounded-full bg-red-600 text-white text-sm font-black hover:bg-red-700 transition shadow-sm">
+                                    <i class="fa-solid fa-trash-can"></i> حذف الخبر
                                 </button>
                             </div>
                             <span class="text-[11px] font-bold text-slate-400 flex items-center gap-1.5"><i class="fa-solid fa-users"></i> إعجابك بيظهر مع عداد مشترك لكل الزوار</span>
