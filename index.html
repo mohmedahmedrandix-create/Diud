@@ -36,8 +36,7 @@ const GH_FILE = 'news.json';
 
 let ghNewsCache = null;
 
-const GH_HARDCODED_TOKEN = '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';
-function ghGetToken() { return GH_HARDCODED_TOKEN; }
+function ghGetToken() { try { return localStorage.getItem('ghToken') || ''; } catch (e) { return ''; } }
 function ghSetToken(t) { try { if (t) localStorage.setItem('ghToken', t); else localStorage.removeItem('ghToken'); } catch (e) {} }
 function ghHeaders(token) { return { 'Authorization': 'Bearer ' + token, 'Accept': 'application/vnd.github+json' }; }
 function utf8ToB64(str) { return btoa(unescape(encodeURIComponent(str))); }
@@ -104,7 +103,8 @@ async function ghSaveNewsItem(item, token) {
         try { list = JSON.parse(b64ToUtf8(f.content)); } catch (e) { list = []; }
         if (!Array.isArray(list)) list = [];
     } else if (g.status !== 404) {
-        throw new Error('تعذر قراءة news.json من GitHub (' + g.status + ')');
+        const errTxt = await g.text().catch(() => '');
+        throw new Error('تعذر قراءة news.json (' + g.status + '): ' + errTxt.slice(0, 140));
     }
     list.unshift(item);
     const body = { message: 'نشر خبر: ' + item.title.slice(0, 60), content: utf8ToB64(JSON.stringify(list, null, 2)), branch: GH_BRANCH };
@@ -112,7 +112,7 @@ async function ghSaveNewsItem(item, token) {
     const p = await fetch(url, { method: 'PUT', headers: ghHeaders(token), body: JSON.stringify(body) });
     if (!p.ok) {
         const e = await p.json().catch(function () { return {}; });
-        throw new Error('فشل الحفظ على GitHub: ' + (e.message || p.status));
+        throw new Error('فشل الحفظ على GitHub (' + p.status + '): ' + (e.message || ''));
     }
     return list;
 }
