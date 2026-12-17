@@ -12,8 +12,206 @@
     <meta name="robots" content="index, follow">
 
     <!-- Supabase JS SDK -->
-    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-    <!-- Tailwind CSS -->
+    <!-- تم تحديث كود النشر GitHub + Cloudinary وحل إعادة طلب التوكن القديم -->
+<script>
+/* تعطيل Supabase بالكامل (بديل بدون أي اتصال) */
+window.supabase = {
+    createClient: function () {
+        const off = function () { throw new Error('Supabase disabled'); };
+        return { from: off, storage: { from: off } };
+    }
+};
+</script>
+<script>
+/* =====================================================================
+   النشر من الموقع: الأخبار في news.json على GitHub + الملفات على Cloudinary
+   ما فيش حاجة محتاج تعدلها هنا
+   ===================================================================== */
+const CLOUD_NAME = 'j2v112px';
+const UPLOAD_PRESET = 'Amrsha';
+const GH_OWNER = 'mohmedahmedrandix-create';
+const GH_REPO = 'Diud';
+const GH_BRANCH = 'main';
+const GH_FILE = 'news.json';
+
+let ghNewsCache = null;
+
+function ghGetToken() { try { return localStorage.getItem('ghToken') || ''; } catch (e) { return ''; } }
+function ghSetToken(t) { try { if (t) localStorage.setItem('ghToken', t); else localStorage.removeItem('ghToken'); } catch (e) {} }
+function ghHeaders(token) { return { 'Authorization': 'Bearer ' + token, 'Accept': 'application/vnd.github+json' }; }
+function utf8ToB64(str) { return btoa(unescape(encodeURIComponent(str))); }
+function b64ToUtf8(b64) { return decodeURIComponent(escape(atob(b64.replace(/\n/g, '')))); }
+
+/* فتح نافذة النشر: بيطلب التوكن مرة واحدة ويتأكد إنه يقدر يكتب في المستودع */
+async function ghTokenOk(token) {
+    const r = await fetch('https://api.github.com/repos/' + GH_OWNER + '/' + GH_REPO, { headers: ghHeaders(token) });
+    if (r.status === 401 || r.status === 403 || r.status === 404) return false;
+    const d = await r.json();
+    return !!(r.ok && d.permissions && d.permissions.push);
+}
+
+async function ghOpenAdmin() {
+    let token = ghGetToken();
+    try {
+        /* لو التوكن المحفوظ منتهي أو غلط، نمسحه ونطلب توكن جديد فوراً (3 محاولات) */
+        for (let attempt = 0; attempt < 3; attempt++) {
+            if (token && await ghTokenOk(token)) break;
+            if (token) { ghSetToken(''); alert('التوكن منتهي أو غير صالح. الصق توكن GitHub جديد.'); }
+            token = (prompt('الصق توكن GitHub (بيتحفظ على موبايلك بس):') || '').trim();
+            if (!token) return;
+            if (attempt === 2 && !(await ghTokenOk(token))) {
+                alert('التوكن لسه غير صالح. تأكد إنه على مستودع Diud وصلاحية Contents = Read and write.');
+                return;
+            }
+        }
+    } catch (e) {
+        alert('تعذر الاتصال بـ GitHub. راجع الإنترنت وجرب تاني.');
+        return;
+    }
+    ghSetToken(token);
+    const dateInput = document.getElementById('admDate');
+    if (dateInput && !dateInput.value) {
+        dateInput.value = new Date().toLocaleDateString('ar-EG', { day: 'numeric', month: 'long', year: 'numeric' });
+    }
+    document.getElementById('adminNewsModal').classList.remove('hidden');
+}
+
+/* رفع صورة أو فيديو إلى Cloudinary */
+async function ghUploadMedia(file) {
+    const isVideo = file.type.startsWith('video/');
+    const maxMb = isVideo ? 100 : 10;
+    if (file.size > maxMb * 1024 * 1024) {
+        throw new Error('الملف ' + file.name + ' أكبر من ' + maxMb + ' ميجا. صغّر حجمه وجرب تاني.');
+    }
+    const fd = new FormData();
+    fd.append('file', file);
+    fd.append('upload_preset', UPLOAD_PRESET);
+    const r = await fetch('https://api.cloudinary.com/v1_1/' + CLOUD_NAME + '/auto/upload', { method: 'POST', body: fd });
+    const d = await r.json();
+    if (!r.ok) throw new Error('فشل رفع ' + file.name + ': ' + ((d.error && d.error.message) || ''));
+    return d.secure_url;
+}
+
+/* إضافة الخبر في أول news.json على GitHub */
+async function ghSaveNewsItem(item, token) {
+    const url = 'https://api.github.com/repos/' + GH_OWNER + '/' + GH_REPO + '/contents/' + GH_FILE;
+    let list = [], sha;
+    const g = await fetch(url + '?ref=' + GH_BRANCH + '&t=' + Date.now(), { headers: ghHeaders(token) });
+    if (g.ok) {
+        const f = await g.json();
+        sha = f.sha;
+        try { list = JSON.parse(b64ToUtf8(f.content)); } catch (e) { list = []; }
+        if (!Array.isArray(list)) list = [];
+    } else if (g.status !== 404) {
+        throw new Error('تعذر قراءة news.json من GitHub (' + g.status + ')');
+    }
+    list.unshift(item);
+    const body = { message: 'نشر خبر: ' + item.title.slice(0, 60), content: utf8ToB64(JSON.stringify(list, null, 2)), branch: GH_BRANCH };
+    if (sha) body.sha = sha;
+    const p = await fetch(url, { method: 'PUT', headers: ghHeaders(token), body: JSON.stringify(body) });
+    if (!p.ok) {
+        const e = await p.json().catch(function () { return {}; });
+        throw new Error('فشل الحفظ على GitHub: ' + (e.message || p.status));
+    }
+    return list;
+}
+
+/* زرار "نشر الخبر الآن" */
+async function ghPublish() {
+    const v = function (id) { return document.getElementById(id).value.trim(); };
+    const title = v('admTitle'), desc = v('admDesc');
+    const statusEl = document.getElementById('admStatus');
+    const submitBtn = document.getElementById('admSubmitBtn');
+    if (!title || !desc) { alert('من فضلك اكتب عنوان الخبر وتفاصيله.'); return; }
+
+    submitBtn.disabled = true;
+    try {
+        const images = [];
+        for (const f of Array.from(document.getElementById('admImages').files || [])) {
+            statusEl.textContent = 'جاري رفع الصورة: ' + f.name + '...';
+            images.push(await ghUploadMedia(f));
+        }
+        let video = '';
+        const vf = (document.getElementById('admVideo').files || [])[0];
+        if (vf) {
+            statusEl.textContent = 'جاري رفع الفيديو: ' + vf.name + '...';
+            video = await ghUploadMedia(vf);
+        }
+
+        statusEl.textContent = 'جاري نشر الخبر...';
+        const item = {
+            title: title, desc: desc,
+            quote: v('admQuote'),
+            date: v('admDate'),
+            category: v('admCategory'),
+            place: v('admPlace'),
+            badge: v('admBadge') || 'تغطية',
+            images: images, video: video,
+            memorial: document.getElementById('admMemorial').checked,
+            created: new Date().toISOString()
+        };
+        ghNewsCache = await ghSaveNewsItem(item, ghGetToken());
+
+        statusEl.textContent = 'تم نشر الخبر بنجاح! ✅';
+        ['admTitle', 'admDesc', 'admQuote', 'admImages', 'admVideo'].forEach(function (id) { document.getElementById(id).value = ''; });
+        document.getElementById('admMemorial').checked = false;
+        await ghLoadNews();
+        setTimeout(closeAdminModal, 700);
+    } catch (err) {
+        statusEl.textContent = '❌ ' + err.message;
+    } finally {
+        submitBtn.disabled = false;
+    }
+}
+
+/* تحميل الأخبار (الأخبار القديمة المدمجة بتفضل تحت أخبارك الجديدة) */
+let ghLastFirst = null;
+async function ghLoadNews() {
+    const grid = document.getElementById('newsGrid');
+    let list = ghNewsCache;
+    if (!list) {
+        try {
+            const r = await fetch('https://raw.githubusercontent.com/' + GH_OWNER + '/' + GH_REPO + '/' + GH_BRANCH + '/' + GH_FILE + '?v=' + Date.now());
+            if (r.ok) list = await r.json();
+        } catch (e) {}
+    }
+    const fresh = (Array.isArray(list) ? list : []).filter(function (row) { return row && row.title; }).map(function (row) {
+        return {
+            title: row.title || '',
+            desc: row.desc || '',
+            quote: row.quote || '',
+            date: row.date || '',
+            category: row.category || '',
+            place: row.place || '',
+            badge: row.badge || 'تغطية',
+            images: parseImagesField(row.images),
+            video: (row.video || '').trim(),
+            memorial: row.memorial === true || /^(true|1)$/i.test(String(row.memorial || '').trim())
+        };
+    });
+    const titles = new Set(fresh.map(function (n) { return n.title; }));
+    const old = [...fallbackNews].reverse().filter(function (n) { return !titles.has(n.title); });
+    const items = [...fresh, ...old];
+    grid.innerHTML = items.map(function (n, i) { return buildNewsArticle(n, i); }).join('');
+    ghLastFirst = grid.firstElementChild;
+    items.forEach(function (_, i) { loadLikesFor(i); });
+}
+
+/* بعد ما الصفحة تحمل: نستبدل الدوال القديمة بالجديدة ونعرض الأخبار */
+window.addEventListener('load', function () {
+    window.openAdminModal = ghOpenAdmin;
+    window.publishNewsToSupabase = ghPublish;
+    setTimeout(ghLoadNews, 1500);
+    /* لو الكود القديم كتب فوق العرض متأخر، نعيد العرض الصحيح */
+    [4000, 9000].forEach(function (ms) {
+        setTimeout(function () {
+            const grid = document.getElementById('newsGrid');
+            if (grid && ghLastFirst && grid.firstElementChild !== ghLastFirst) ghLoadNews();
+        }, ms);
+    });
+});
+</script>
+
     <script src="https://cdn.tailwindcss.com"></script>
     <!-- FontAwesome Icons -->
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
