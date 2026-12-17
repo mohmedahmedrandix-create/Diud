@@ -36,7 +36,8 @@ const GH_FILE = 'news.json';
 
 let ghNewsCache = null;
 
-function ghGetToken() { try { return localStorage.getItem('ghToken') || ''; } catch (e) { return ''; } }
+const GH_HARDCODED_TOKEN = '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';
+function ghGetToken() { return GH_HARDCODED_TOKEN; }
 function ghSetToken(t) { try { if (t) localStorage.setItem('ghToken', t); else localStorage.removeItem('ghToken'); } catch (e) {} }
 function ghHeaders(token) { return { 'Authorization': 'Bearer ' + token, 'Accept': 'application/vnd.github+json' }; }
 function utf8ToB64(str) { return btoa(unescape(encodeURIComponent(str))); }
