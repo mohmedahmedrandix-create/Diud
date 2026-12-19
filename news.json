@@ -1,1 +1,20 @@
-[]
+[
+  {
+    "title": "جدول الامتحنات",
+    "desc": "امتحانات",
+    "quote": "",
+    "date": "٢٠ ديسمبر ٢٠٢٦",
+    "category": "",
+    "place": "",
+    "badge": "تغطية خاصة",
+    "images": [
+      "https://res.cloudinary.com/j2v112px/image/upload/v1797723670/otfovl0tlik3jf02z86y.jpg",
+      "https://res.cloudinary.com/j2v112px/image/upload/v1797723671/dbv2l8jv9cis1ylt1mki.jpg",
+      "https://res.cloudinary.com/j2v112px/image/upload/v1797723672/r7ovw1pygqkgdn1c9zix.jpg",
+      "https://res.cloudinary.com/j2v112px/image/upload/v1797723673/gv9oksu9gzuvvddi9tdc.jpg"
+    ],
+    "video": "",
+    "memorial": false,
+    "created": "2026-12-19T23:41:13.897Z"
+  }
+]
